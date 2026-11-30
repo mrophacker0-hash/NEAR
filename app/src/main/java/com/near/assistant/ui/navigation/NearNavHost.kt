@@ -1,6 +1,7 @@
 package com.near.assistant.ui.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -18,9 +19,14 @@ import com.near.assistant.ui.voicesettings.VoiceSettingsScreen
 
 @Composable
 fun NearNavHost(
-    navController: NavHostController = rememberNavController()
+    navController: NavHostController = rememberNavController(),
+    modifier: Modifier = Modifier
 ) {
-    NavHost(navController = navController, startDestination = NearDestination.Chat.route) {
+    NavHost(
+        navController = navController,
+        startDestination = NearDestination.Chat.route,
+        modifier = modifier
+    ) {
         composable(NearDestination.Chat.route) { ChatScreen() }
         composable(NearDestination.History.route) { HistoryScreen() }
         composable(NearDestination.Memory.route) { MemoryScreen() }
