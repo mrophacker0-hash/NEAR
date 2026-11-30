@@ -11,3 +11,4 @@
 *.dex
 *.class
 .idea/
+app/google-services.json
