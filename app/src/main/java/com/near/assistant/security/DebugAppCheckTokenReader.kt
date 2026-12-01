@@ -6,33 +6,28 @@ import java.io.InputStreamReader
 
 /**
  * Debug-only helper: reads this app's own recent logcat output to surface
- * the Firebase App Check debug secret that DebugAppCheckProviderFactory
- * logs on first use. Android normally expects you to read this from
- * Android Studio's Logcat pane; since this project is built without
- * Android Studio, we read our own process's log lines instead — apps are
- * generally permitted to read logcat entries tagged under their own UID
- * without any special permission.
- *
- * If this comes back null on your device (some OEM Android builds
- * restrict even own-process logcat reads), the fallback is enabling
- * Developer Options > Wireless debugging, pairing `adb` from any
- * computer, and running `adb logcat -s DebugAppCheckProvider:D` there.
+ * the Firebase App Check debug secret. Returns a human-readable result
+ * either way — including diagnostic text when logcat access itself seems
+ * blocked — rather than a bare null, since on some OEM Android builds
+ * even an app's own logcat reads are restricted.
  */
 object DebugAppCheckTokenReader {
 
     fun readDebugSecretFromLogcat(): String? {
         return try {
-            val process = Runtime.getRuntime()
-                .exec(arrayOf("logcat", "-d", "-s", "DebugAppCheckProvider:D"))
+            val process = Runtime.getRuntime().exec(arrayOf("logcat", "-d"))
             val output = BufferedReader(InputStreamReader(process.inputStream)).readText()
             val marker = "Enter this debug secret into the allow list"
-            output.lineSequence()
-                .firstOrNull { it.contains(marker) }
-                ?.substringAfterLast(':')
-                ?.trim()
+            val matchedLine = output.lineSequence().firstOrNull { it.contains(marker) }
+
+            when {
+                matchedLine != null -> matchedLine.substringAfterLast(':').trim()
+                output.isBlank() -> "DIAG: logcat returned nothing at all — this device likely blocks even an app's own logcat reads."
+                else -> "DIAG: logcat returned ${output.lines().size} lines, but none mentioned the debug secret. Try sending another chat message, then reopen this screen."
+            }
         } catch (e: Exception) {
             Log.w("NEAR", "Could not read App Check debug secret from logcat", e)
-            null
+            "DIAG: logcat command failed (${e.message})."
         }
     }
 }
