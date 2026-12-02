@@ -63,6 +63,6 @@ class GeminiAiService : AiService {
         // Stable as of late 2026 — check
         // https://firebase.google.com/docs/ai-logic/models for newer
         // stable Gemini 3.x releases before relying on this long-term.
-        const val MODEL_NAME = "gemini-2.5-flash"
+        const val MODEL_NAME = "gemini-3.5-flash-lite"
     }
 }
