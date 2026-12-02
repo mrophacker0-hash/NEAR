@@ -1,33 +1,32 @@
 package com.near.assistant.security
 
-import android.util.Log
-import java.io.BufferedReader
-import java.io.InputStreamReader
+import android.content.Context
+import java.io.File
 
 /**
- * Debug-only helper: reads this app's own recent logcat output to surface
- * the Firebase App Check debug secret. Returns a human-readable result
- * either way — including diagnostic text when logcat access itself seems
- * blocked — rather than a bare null, since on some OEM Android builds
- * even an app's own logcat reads are restricted.
+ * Debug-only helper: reads the Firebase App Check debug secret directly
+ * from the app's own private storage, instead of parsing logcat. The
+ * debug provider persists this UUID to SharedPreferences the first time
+ * it's created (file name prefixed
+ * "com.google.firebase.appcheck.debug.store.", key
+ * "com.google.firebase.appcheck.debug.DEBUG_SECRET") — reading an app's
+ * own SharedPreferences needs no permission and isn't subject to the
+ * OEM logcat restrictions some devices impose, which is why this
+ * replaces the earlier logcat-based approach.
  */
 object DebugAppCheckTokenReader {
 
-    fun readDebugSecretFromLogcat(): String? {
-        return try {
-            val process = Runtime.getRuntime().exec(arrayOf("logcat", "-d"))
-            val output = BufferedReader(InputStreamReader(process.inputStream)).readText()
-            val marker = "Enter this debug secret into the allow list"
-            val matchedLine = output.lineSequence().firstOrNull { it.contains(marker) }
+    private const val KEY = "com.google.firebase.appcheck.debug.DEBUG_SECRET"
+    private const val PREFS_PREFIX = "com.google.firebase.appcheck.debug.store."
 
-            when {
-                matchedLine != null -> matchedLine.substringAfterLast(':').trim()
-                output.isBlank() -> "DIAG: logcat returned nothing at all — this device likely blocks even an app's own logcat reads."
-                else -> "DIAG: logcat returned ${output.lines().size} lines, but none mentioned the debug secret. Try sending another chat message, then reopen this screen."
-            }
-        } catch (e: Exception) {
-            Log.w("NEAR", "Could not read App Check debug secret from logcat", e)
-            "DIAG: logcat command failed (${e.message})."
-        }
+    fun readDebugSecret(context: Context): String? {
+        val prefsDir = File(context.applicationInfo.dataDir, "shared_prefs")
+        val matchingFile = prefsDir.listFiles { file -> file.name.startsWith(PREFS_PREFIX) }
+            ?.firstOrNull()
+            ?: return null
+
+        val prefsName = matchingFile.name.removeSuffix(".xml")
+        val prefs = context.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+        return prefs.getString(KEY, null)
     }
 }

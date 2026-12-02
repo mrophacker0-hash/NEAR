@@ -30,7 +30,7 @@ fun AboutScreen() {
 
     if (BuildConfig.DEBUG) {
         LaunchedEffect(Unit) {
-            debugToken = DebugAppCheckTokenReader.readDebugSecretFromLogcat()
+            debugToken = DebugAppCheckTokenReader.readDebugSecret(context)
         }
     }
 
@@ -56,7 +56,7 @@ fun AboutScreen() {
             )
             Text(
                 text = debugToken
-                    ?: "Not found yet — send a chat message first (that's what triggers Firebase to generate and log it), then reopen this screen.",
+                    ?: "Not found yet — send a chat message first (that's what creates it), then reopen this screen.",
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(top = 4.dp)
             )
