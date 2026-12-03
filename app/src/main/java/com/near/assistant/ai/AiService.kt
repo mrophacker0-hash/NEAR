@@ -15,7 +15,12 @@ interface AiService {
     suspend fun sendMessage(conversation: List<ChatMessage>, systemInstruction: String): AiResult
 }
 
-data class ChatMessage(val role: Role, val text: String) {
+data class ChatMessage(
+    val role: Role,
+    val text: String,
+    /** Best-effort ML Kit detection of this message's language, MODEL replies only. */
+    val detectedLanguage: String? = null
+) {
     enum class Role { USER, MODEL }
 }
 

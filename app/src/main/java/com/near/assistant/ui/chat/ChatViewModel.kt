@@ -1,15 +1,21 @@
 package com.near.assistant.ui.chat
 
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.near.assistant.ai.AiResult
 import com.near.assistant.ai.ChatMessage
 import com.near.assistant.ai.GeminiAiService
+import com.near.assistant.core.LanguageDetector
+import com.near.assistant.core.LanguagePreference
 import com.near.assistant.core.PersonalityConfig
+import com.near.assistant.data.preferences.LanguagePreferenceStore
 import com.near.assistant.domain.usecase.SendMessageUseCase
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -21,13 +27,19 @@ data class ChatUiState(
 )
 
 /**
- * Milestone 2 scope: a single conversation held in memory only — no
- * persistence yet (Milestone 5), no multilingual handling yet
- * (Milestone 3), no action routing yet (later milestones).
+ * Milestone 3: the AI Settings language preference is folded into the
+ * system instruction sent with every message, and NEAR's own reply is
+ * run through on-device language detection. Conversation itself is still
+ * in-memory only — Milestone 5 adds persistence.
  */
 class ChatViewModel @JvmOverloads constructor(
+    application: Application,
     private val sendMessageUseCase: SendMessageUseCase = SendMessageUseCase(GeminiAiService())
-) : ViewModel() {
+) : AndroidViewModel(application) {
+
+    private val languagePreferenceStore = LanguagePreferenceStore(application)
+    private val languagePreference: StateFlow<LanguagePreference> = languagePreferenceStore.languagePreference
+        .stateIn(viewModelScope, SharingStarted.Eagerly, LanguagePreference.AUTO)
 
     private val _uiState = MutableStateFlow(ChatUiState())
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
@@ -52,9 +64,15 @@ class ChatViewModel @JvmOverloads constructor(
 
         viewModelScope.launch {
             val conversation = _uiState.value.messages
-            when (val result = sendMessageUseCase(conversation, PersonalityConfig.systemInstruction)) {
+            val systemInstruction = PersonalityConfig.systemInstructionFor(languagePreference.value)
+            when (val result = sendMessageUseCase(conversation, systemInstruction)) {
                 is AiResult.Success -> {
-                    val reply = ChatMessage(role = ChatMessage.Role.MODEL, text = result.text)
+                    val detected = LanguageDetector.detect(result.text)
+                    val reply = ChatMessage(
+                        role = ChatMessage.Role.MODEL,
+                        text = result.text,
+                        detectedLanguage = detected
+                    )
                     _uiState.update { it.copy(messages = it.messages + reply, isSending = false) }
                 }
                 is AiResult.Failure -> {

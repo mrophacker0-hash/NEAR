@@ -5,7 +5,6 @@ import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.Content
 import com.google.firebase.ai.type.GenerativeBackend
 import com.google.firebase.ai.type.content
-import com.near.assistant.core.PersonalityConfig
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -13,16 +12,14 @@ import kotlinx.coroutines.CancellationException
  * backend). This SDK is new and its API surface may shift — verify
  * against https://firebase.google.com/docs/ai-logic if a future release
  * renames something here.
+ *
+ * Milestone 3 fix: the model is now built fresh on every call using the
+ * systemInstruction actually passed in, instead of a `by lazy` model
+ * built once with a fixed instruction (a Milestone 2 bug — harmless
+ * while the instruction never changed, but it would have silently
+ * ignored the user's language preference otherwise).
  */
 class GeminiAiService : AiService {
-
-    private val model by lazy {
-        Firebase.ai(backend = GenerativeBackend.googleAI())
-            .generativeModel(
-                modelName = MODEL_NAME,
-                systemInstruction = content { text(PersonalityConfig.systemInstruction) }
-            )
-    }
 
     override suspend fun sendMessage(
         conversation: List<ChatMessage>,
@@ -31,6 +28,12 @@ class GeminiAiService : AiService {
         if (conversation.isEmpty()) return AiResult.Failure("Nothing to send.")
 
         return try {
+            val model = Firebase.ai(backend = GenerativeBackend.googleAI())
+                .generativeModel(
+                    modelName = MODEL_NAME,
+                    systemInstruction = content { text(systemInstruction) }
+                )
+
             val history: List<Content> = conversation.dropLast(1).map { it.toFirebaseContent() }
             val latestUserMessage = conversation.last().text
 
