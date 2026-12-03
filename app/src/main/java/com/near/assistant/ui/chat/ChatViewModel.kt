@@ -3,6 +3,7 @@ package com.near.assistant.ui.chat
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.near.assistant.NearApplication
 import com.near.assistant.ai.AiResult
 import com.near.assistant.ai.ChatMessage
 import com.near.assistant.ai.GeminiAiService
@@ -10,7 +11,11 @@ import com.near.assistant.core.LanguageDetector
 import com.near.assistant.core.LanguagePreference
 import com.near.assistant.core.PersonalityConfig
 import com.near.assistant.data.preferences.LanguagePreferenceStore
+import com.near.assistant.data.preferences.VoiceSettingsStore
 import com.near.assistant.domain.usecase.SendMessageUseCase
+import com.near.assistant.voice.SpeechInputEvent
+import com.near.assistant.voice.SpeechInputManager
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -23,14 +28,17 @@ data class ChatUiState(
     val messages: List<ChatMessage> = emptyList(),
     val input: String = "",
     val isSending: Boolean = false,
+    val isListening: Boolean = false,
     val errorMessage: String? = null
 )
 
 /**
- * Milestone 3: the AI Settings language preference is folded into the
- * system instruction sent with every message, and NEAR's own reply is
- * run through on-device language detection. Conversation itself is still
- * in-memory only — Milestone 5 adds persistence.
+ * Milestone 4: mic input (push-to-talk, auto-sends on final recognition
+ * result) and spoken replies. Starting to listen always stops any
+ * ongoing TTS playback first, so NEAR never picks up its own voice as a
+ * new command. The reply's detected language (Milestone 3) is passed to
+ * TextToSpeech so playback locale roughly matches the reply's language
+ * where ML Kit could tell.
  */
 class ChatViewModel @JvmOverloads constructor(
     application: Application,
@@ -41,11 +49,59 @@ class ChatViewModel @JvmOverloads constructor(
     private val languagePreference: StateFlow<LanguagePreference> = languagePreferenceStore.languagePreference
         .stateIn(viewModelScope, SharingStarted.Eagerly, LanguagePreference.AUTO)
 
+    private val voiceSettingsStore = VoiceSettingsStore(application)
+    private val voiceSettings = voiceSettingsStore.voiceSettings
+        .stateIn(viewModelScope, SharingStarted.Eagerly, com.near.assistant.core.VoiceSettings())
+
+    private val speechInputManager = SpeechInputManager(application)
+    private val speechOutputManager = (application as NearApplication).speechOutputManager
+    val isSpeaking: StateFlow<Boolean> = speechOutputManager.isSpeaking
+
+    private var listenJob: Job? = null
+
     private val _uiState = MutableStateFlow(ChatUiState())
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
 
     fun onInputChanged(newValue: String) {
         _uiState.update { it.copy(input = newValue, errorMessage = null) }
+    }
+
+    fun toggleListening() {
+        if (_uiState.value.isListening) stopListening() else startListening()
+    }
+
+    private fun startListening() {
+        if (_uiState.value.isListening) return
+        speechOutputManager.stop()
+        _uiState.update { it.copy(isListening = true, errorMessage = null) }
+
+        listenJob = viewModelScope.launch {
+            speechInputManager.listen().collect { event ->
+                when (event) {
+                    is SpeechInputEvent.PartialResult ->
+                        _uiState.update { it.copy(input = event.text) }
+                    is SpeechInputEvent.FinalResult -> {
+                        _uiState.update { it.copy(input = event.text, isListening = false) }
+                        if (event.text.isNotBlank()) sendMessage()
+                    }
+                    is SpeechInputEvent.Error ->
+                        _uiState.update { it.copy(isListening = false, errorMessage = event.message) }
+                    SpeechInputEvent.EndOfSpeech ->
+                        _uiState.update { it.copy(isListening = false) }
+                    else -> Unit
+                }
+            }
+        }
+    }
+
+    private fun stopListening() {
+        listenJob?.cancel()
+        listenJob = null
+        _uiState.update { it.copy(isListening = false) }
+    }
+
+    fun stopSpeaking() {
+        speechOutputManager.stop()
     }
 
     fun sendMessage() {
@@ -74,11 +130,27 @@ class ChatViewModel @JvmOverloads constructor(
                         detectedLanguage = detected
                     )
                     _uiState.update { it.copy(messages = it.messages + reply, isSending = false) }
+
+                    val settings = voiceSettings.value
+                    if (settings.autoSpeak) {
+                        speechOutputManager.speak(
+                            text = result.text,
+                            rate = settings.speechRate,
+                            pitch = settings.pitch,
+                            voiceName = settings.voiceName,
+                            languageTag = detected
+                        )
+                    }
                 }
                 is AiResult.Failure -> {
                     _uiState.update { it.copy(isSending = false, errorMessage = result.message) }
                 }
             }
         }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        listenJob?.cancel()
     }
 }

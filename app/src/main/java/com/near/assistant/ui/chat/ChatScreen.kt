@@ -1,5 +1,9 @@
 package com.near.assistant.ui.chat
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,11 +12,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -24,9 +32,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.near.assistant.ai.ChatMessage
 
@@ -35,7 +48,21 @@ fun ChatScreen(
     viewModel: ChatViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val isSpeaking by viewModel.isSpeaking.collectAsState()
     val listState = rememberLazyListState()
+    val context = LocalContext.current
+    var micPermissionDenied by remember { mutableStateOf(false) }
+
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            micPermissionDenied = false
+            viewModel.toggleListening()
+        } else {
+            micPermissionDenied = true
+        }
+    }
 
     LaunchedEffect(uiState.messages.size) {
         if (uiState.messages.isNotEmpty()) {
@@ -61,6 +88,24 @@ fun ChatScreen(
             }
         }
 
+        if (uiState.isListening) {
+            Text(
+                text = "Listening…",
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+            )
+        }
+
+        if (micPermissionDenied) {
+            Text(
+                text = "Microphone permission is needed for voice input.",
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+            )
+        }
+
         uiState.errorMessage?.let { error ->
             Text(
                 text = error,
@@ -83,6 +128,34 @@ fun ChatScreen(
                 placeholder = { Text("Message NEAR") },
                 singleLine = true
             )
+
+            if (isSpeaking) {
+                IconButton(onClick = viewModel::stopSpeaking) {
+                    Icon(Icons.Default.Stop, contentDescription = "Stop speaking")
+                }
+            }
+
+            IconButton(
+                onClick = {
+                    val hasPermission = ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.RECORD_AUDIO
+                    ) == PackageManager.PERMISSION_GRANTED
+
+                    if (hasPermission) {
+                        micPermissionDenied = false
+                        viewModel.toggleListening()
+                    } else {
+                        micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    }
+                }
+            ) {
+                Icon(
+                    if (uiState.isListening) Icons.Default.MicOff else Icons.Default.Mic,
+                    contentDescription = if (uiState.isListening) "Stop listening" else "Start listening"
+                )
+            }
+
             IconButton(
                 onClick = viewModel::sendMessage,
                 enabled = uiState.input.isNotBlank() && !uiState.isSending
