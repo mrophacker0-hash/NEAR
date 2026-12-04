@@ -52,4 +52,16 @@ class VoiceSettingsViewModel(application: Application) : AndroidViewModel(applic
     fun setVoiceName(name: String?) {
         viewModelScope.launch { store.setVoiceName(name) }
     }
+
+    /** Immediately speaks a short sample using the given voice, so the user can audition it. */
+    fun previewVoice(voiceName: String?) {
+        val settings = voiceSettings.value
+        speechOutputManager.speak(
+            text = "Hello, I'm NEAR. This is how I'll sound.",
+            rate = settings.speechRate,
+            pitch = settings.pitch,
+            voiceName = voiceName,
+            languageTag = null
+        )
+    }
 }
