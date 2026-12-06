@@ -38,9 +38,10 @@ data class ChatUiState(
 
 /**
  * Milestone 5: conversation history now survives app restarts via Room,
- * unless "Save conversation history" is off in Security & Privacy (new
- * turns simply aren't written in that case — the session still works
- * normally in-memory). History loads once on ViewModel creation.
+ * unless "Save conversation history" is off in Security & Privacy. A
+ * dedicated "New conversation" action clears both the in-memory and
+ * persisted history immediately, without needing to go through the
+ * Memory screen.
  */
 class ChatViewModel @JvmOverloads constructor(
     application: Application,
@@ -82,6 +83,18 @@ class ChatViewModel @JvmOverloads constructor(
 
     fun onInputChanged(newValue: String) {
         _uiState.update { it.copy(input = newValue, errorMessage = null) }
+    }
+
+    /** Clears both the on-screen conversation and whatever's persisted, starting fresh. */
+    fun startNewConversation() {
+        stopListening()
+        speechOutputManager.stop()
+        _uiState.update {
+            it.copy(messages = emptyList(), input = "", isSending = false, errorMessage = null)
+        }
+        viewModelScope.launch {
+            conversationRepository.clear()
+        }
     }
 
     fun toggleListening() {
