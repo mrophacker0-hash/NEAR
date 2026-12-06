@@ -10,8 +10,12 @@ import com.near.assistant.ai.GeminiAiService
 import com.near.assistant.core.LanguageDetector
 import com.near.assistant.core.LanguagePreference
 import com.near.assistant.core.PersonalityConfig
+import com.near.assistant.core.VoiceSettings
+import com.near.assistant.data.local.AppDatabase
 import com.near.assistant.data.preferences.LanguagePreferenceStore
+import com.near.assistant.data.preferences.MemoryPreferencesStore
 import com.near.assistant.data.preferences.VoiceSettingsStore
+import com.near.assistant.data.repository.ConversationRepository
 import com.near.assistant.domain.usecase.SendMessageUseCase
 import com.near.assistant.voice.SpeechInputEvent
 import com.near.assistant.voice.SpeechInputManager
@@ -33,12 +37,10 @@ data class ChatUiState(
 )
 
 /**
- * Milestone 4: mic input (push-to-talk, auto-sends on final recognition
- * result) and spoken replies. Starting to listen always stops any
- * ongoing TTS playback first, so NEAR never picks up its own voice as a
- * new command. The reply's detected language (Milestone 3) is passed to
- * TextToSpeech so playback locale roughly matches the reply's language
- * where ML Kit could tell.
+ * Milestone 5: conversation history now survives app restarts via Room,
+ * unless "Save conversation history" is off in Security & Privacy (new
+ * turns simply aren't written in that case — the session still works
+ * normally in-memory). History loads once on ViewModel creation.
  */
 class ChatViewModel @JvmOverloads constructor(
     application: Application,
@@ -50,8 +52,15 @@ class ChatViewModel @JvmOverloads constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, LanguagePreference.AUTO)
 
     private val voiceSettingsStore = VoiceSettingsStore(application)
-    private val voiceSettings = voiceSettingsStore.voiceSettings
-        .stateIn(viewModelScope, SharingStarted.Eagerly, com.near.assistant.core.VoiceSettings())
+    private val voiceSettings: StateFlow<VoiceSettings> = voiceSettingsStore.voiceSettings
+        .stateIn(viewModelScope, SharingStarted.Eagerly, VoiceSettings())
+
+    private val memoryPreferencesStore = MemoryPreferencesStore(application)
+    private val memoryPreferences = memoryPreferencesStore.preferences
+        .stateIn(viewModelScope, SharingStarted.Eagerly, com.near.assistant.data.preferences.MemoryPreferences())
+
+    private val database = AppDatabase.getInstance(application)
+    private val conversationRepository = ConversationRepository(database.conversationDao())
 
     private val speechInputManager = SpeechInputManager(application)
     private val speechOutputManager = (application as NearApplication).speechOutputManager
@@ -61,6 +70,15 @@ class ChatViewModel @JvmOverloads constructor(
 
     private val _uiState = MutableStateFlow(ChatUiState())
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            val history = conversationRepository.allOnce()
+            if (history.isNotEmpty()) {
+                _uiState.update { it.copy(messages = history) }
+            }
+        }
+    }
 
     fun onInputChanged(newValue: String) {
         _uiState.update { it.copy(input = newValue, errorMessage = null) }
@@ -119,6 +137,10 @@ class ChatViewModel @JvmOverloads constructor(
         }
 
         viewModelScope.launch {
+            if (memoryPreferences.value.persistConversation) {
+                conversationRepository.append(userMessage)
+            }
+
             val conversation = _uiState.value.messages
             val systemInstruction = PersonalityConfig.systemInstructionFor(languagePreference.value)
             when (val result = sendMessageUseCase(conversation, systemInstruction)) {
@@ -130,6 +152,10 @@ class ChatViewModel @JvmOverloads constructor(
                         detectedLanguage = detected
                     )
                     _uiState.update { it.copy(messages = it.messages + reply, isSending = false) }
+
+                    if (memoryPreferences.value.persistConversation) {
+                        conversationRepository.append(reply)
+                    }
 
                     val settings = voiceSettings.value
                     if (settings.autoSpeak) {

@@ -6,33 +6,33 @@ Studio required).
 
 ## Current status
 
-**Milestone 4 — Speech recognition & text-to-speech.** Builds on
-Milestones 1–3 with:
+**Milestone 5 — Local memory.** Builds on Milestones 1–4 with:
 
-- A mic button in Chat (push-to-talk): tap to listen, speak naturally,
-  recognition auto-sends your message once you stop talking. Partial
-  results show live in the input field while listening.
-- NEAR speaks its replies aloud via TextToSpeech, toggleable in **Voice
-  Settings**, with speech-rate and pitch sliders and a voice picker.
-- A visible "Stop speaking" button appears whenever NEAR is talking.
-- Starting a new listen session always stops any ongoing speech first —
-  NEAR never picks up its own voice as a new command.
-- NEAR's detected reply language (Milestone 3's on-device detector) is
-  passed to TextToSpeech so playback locale roughly matches the reply.
+- A Room (SQLite) database with two tables: conversation history
+  (short-term, survives app restarts) and long-term memory facts.
+- Chat now loads prior history on open and saves new turns, unless
+  "Save conversation history" is turned off in Security & Privacy.
+- A real **Memory** screen: view/add/delete long-term facts, clear
+  conversation history (with a confirmation dialog), export everything
+  to a JSON file (shared via the system share sheet), import from a
+  previously exported JSON file.
+- A real **Security & Privacy** screen: plain-language explanation of
+  what's stored and where, plus two toggles that actually gate
+  behavior — save conversation history, and allow long-term memory.
 
-**Scope decision, per the brief:** this is foreground, push-to-talk only.
-No background listening, no wake word ("Hey NEAR"), no foreground
-service — those are explicitly later concerns, and the brief is clear
-that faking always-on listening with a permanently running
-SpeechRecognizer is not acceptable.
+**Design choice:** there is no automatic fact-extraction from
+conversations. Long-term memory only ever contains what you explicitly
+type into the Memory screen — this is what makes it "user-approved" by
+construction, per the brief's wording, without needing a separate
+approval UI for something the model guessed at.
 
-Still not implemented: persistent conversation memory, device control,
-automation, security beyond App Check — later milestones.
+**Known limitation:** if Chat is already open and you clear history from
+the Memory screen, Chat's own list won't refresh until you navigate away
+and back (or reopen the app) — live cross-screen sync is a nice-to-have
+for later, not core to this milestone.
 
-## Permissions this milestone adds
-
-- `RECORD_AUDIO` — requested at runtime, only when the mic button is
-  first tapped (not at install, not preemptively).
+Still not implemented: device control, automation, security beyond App
+Check and memory toggles — later milestones.
 
 ## Building
 
@@ -42,8 +42,9 @@ assembles a debug APK, uploaded as the `near-debug-apk` artifact.
 ## Testing this milestone
 
 - CI must go green with the APK artifact attached.
-- On-device: tap the mic icon, grant the microphone permission when
-  asked, speak a message — it should transcribe live and auto-send when
-  you stop talking. NEAR's reply should play aloud (toggle this off in
-  Voice Settings if you'd rather it stayed silent). Try the Stop-speaking
-  button mid-reply, and try adjusting rate/pitch/voice in Voice Settings.
+- On-device: send a few chat messages, fully close and reopen the app —
+  history should still be there. Add a fact in Memory, delete it, clear
+  all facts, clear conversation history (confirm each dialog appears).
+  Try Export (should open a share sheet with a `.json` file) and Import
+  (pick that same file back) to round-trip your data. Toggle both
+  switches in Security & Privacy and confirm the behavior each describes.

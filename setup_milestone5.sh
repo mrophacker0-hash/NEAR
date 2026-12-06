@@ -209,29 +209,6 @@ dependencies {
 EOF
 
 # ----------------------------------------------------------------------------
-# NOTE: the `room { schemaDirectory(...) } ` block above requires the Room
-# Gradle plugin's extension function. Since we're not applying that plugin
-# (not needed for plain Android, non-KMP use), remove it if the build
-# complains "Unresolved reference: room" — in that case this block is
-# simply deleted, since exportSchema = false on @Database means no schema
-# directory is needed at all. Left here commented as a note, not code:
-# only add `alias(libs.plugins.room)` + a `room-gradle-plugin` entry if
-# you later want exported schemas for migration testing.
-# ----------------------------------------------------------------------------
-python3 - << 'PYEOF'
-import re
-path = "app/build.gradle.kts"
-with open(path) as f:
-    content = f.read()
-content = content.replace(
-    'room {\n    schemaDirectory("$projectDir/schemas")\n}\n\n',
-    ''
-)
-with open(path, "w") as f:
-    f.write(content)
-PYEOF
-
-# ----------------------------------------------------------------------------
 # Manifest — add FileProvider for data export sharing
 # ----------------------------------------------------------------------------
 cat > app/src/main/AndroidManifest.xml << 'EOF'
