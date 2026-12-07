@@ -1,13 +1,5 @@
 package com.near.assistant.core
 
-/**
- * NEAR's personality and system instruction, centralized here so it can
- * be tuned without touching any AI or UI code. The language directive is
- * appended based on the user's AI Settings preference — AUTO asks Gemini
- * to mirror the user's own language/script (including mixed and
- * Romanized text), the others pin a fixed reply language regardless of
- * what the user writes in.
- */
 object PersonalityConfig {
 
     private val basePersonality: String = """
@@ -43,6 +35,17 @@ object PersonalityConfig {
           straight answer is what's wanted.
     """.trimIndent()
 
+    private val actionsGuidance: String = """
+        You can directly open apps, open specific Android settings
+        screens, open websites, run a web search, or open the alarm
+        screen with a time pre-filled — using the matching function
+        rather than just describing the steps in text. None of these need
+        permission first; just do it when the user's intent is clear,
+        then briefly confirm what happened in your reply. If an action
+        fails (app not found, invalid settings target, etc.), say so
+        plainly rather than pretending it worked.
+    """.trimIndent()
+
     fun systemInstructionFor(languagePreference: LanguagePreference): String {
         val languageDirective = when (languagePreference) {
             LanguagePreference.AUTO ->
@@ -61,6 +64,6 @@ object PersonalityConfig {
                 "Always reply in Hindi (Devanagari script), regardless of what " +
                     "language or script the user writes in."
         }
-        return "$basePersonality\n\n$languageDirective"
+        return "$basePersonality\n\n$actionsGuidance\n\n$languageDirective"
     }
 }

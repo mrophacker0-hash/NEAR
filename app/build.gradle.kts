@@ -14,8 +14,8 @@ android {
         applicationId = "com.near.assistant"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.5.0-milestone5"
+        versionCode = 6
+        versionName = "0.6.0-milestone6"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -68,6 +68,8 @@ dependencies {
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
+
+    implementation(libs.kotlinx.serialization.json)
 
     testImplementation(libs.junit)
 

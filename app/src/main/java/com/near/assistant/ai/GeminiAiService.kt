@@ -3,23 +3,90 @@ package com.near.assistant.ai
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.Content
+import com.google.firebase.ai.type.FunctionCallPart
+import com.google.firebase.ai.type.FunctionDeclaration
+import com.google.firebase.ai.type.FunctionResponsePart
 import com.google.firebase.ai.type.GenerativeBackend
+import com.google.firebase.ai.type.Schema
+import com.google.firebase.ai.type.Tool
 import com.google.firebase.ai.type.content
+import com.near.assistant.domain.action.ActionExecutor
+import com.near.assistant.domain.action.ActionValidator
+import com.near.assistant.domain.model.ActionOutcome
+import com.near.assistant.domain.model.NearAction
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
- * Talks to Gemini through Firebase AI Logic (Gemini Developer API
- * backend). This SDK is new and its API surface may shift — verify
- * against https://firebase.google.com/docs/ai-logic if a future release
- * renames something here.
+ * Talks to Gemini through Firebase AI Logic, with function calling wired
+ * to NEAR's Action Engine (brief §15): Gemini can only ever REQUEST an
+ * action by name and typed arguments via a declared Tool — it never
+ * executes anything itself. Every request is parsed into a typed
+ * NearAction, checked by ActionValidator, and only then run by the
+ * injected ActionExecutor. The outcome is fed back to Gemini so it can
+ * give the user a natural-language confirmation (or say plainly that it
+ * failed, rather than pretending it worked).
  *
- * Milestone 3 fix: the model is now built fresh on every call using the
- * systemInstruction actually passed in, instead of a `by lazy` model
- * built once with a fixed instruction (a Milestone 2 bug — harmless
- * while the instruction never changed, but it would have silently
- * ignored the user's language preference otherwise).
+ * This SDK is new and its API surface may shift — verify against
+ * https://firebase.google.com/docs/ai-logic if a future release renames
+ * something here.
  */
-class GeminiAiService : AiService {
+class GeminiAiService(
+    private val actionExecutor: ActionExecutor
+) : AiService {
+
+    private val tools = listOf(
+        Tool.functionDeclarations(
+            listOf(
+                FunctionDeclaration(
+                    name = "open_app",
+                    description = "Opens an installed app on the user's device by name.",
+                    parameters = mapOf(
+                        "app_name" to Schema.string(
+                            "The app's name as the user said it, e.g. 'YouTube' or 'Chrome'."
+                        )
+                    )
+                ),
+                FunctionDeclaration(
+                    name = "open_settings",
+                    description = "Opens a specific Android system settings screen.",
+                    parameters = mapOf(
+                        "target" to Schema.string(
+                            "Which settings screen: wifi, bluetooth, display, sound, battery, location, or app_settings."
+                        )
+                    )
+                ),
+                FunctionDeclaration(
+                    name = "open_website",
+                    description = "Opens a website in the user's browser.",
+                    parameters = mapOf(
+                        "url" to Schema.string("The URL to open.")
+                    )
+                ),
+                FunctionDeclaration(
+                    name = "web_search",
+                    description = "Searches the web for a query and opens the results in the browser.",
+                    parameters = mapOf(
+                        "query" to Schema.string("What to search for.")
+                    )
+                ),
+                FunctionDeclaration(
+                    name = "create_alarm",
+                    description = "Opens the clock app's alarm screen pre-filled with a time, for the user to confirm.",
+                    parameters = mapOf(
+                        "hour" to Schema.integer("Hour in 24-hour format (0-23)."),
+                        "minute" to Schema.integer("Minute (0-59)."),
+                        "label" to Schema.string("Optional label for the alarm.")
+                    ),
+                    optionalParameters = listOf("label")
+                )
+            )
+        )
+    )
 
     override suspend fun sendMessage(
         conversation: List<ChatMessage>,
@@ -31,16 +98,29 @@ class GeminiAiService : AiService {
             val model = Firebase.ai(backend = GenerativeBackend.googleAI())
                 .generativeModel(
                     modelName = MODEL_NAME,
-                    systemInstruction = content { text(systemInstruction) }
+                    systemInstruction = content { text(systemInstruction) },
+                    tools = tools
                 )
 
             val history: List<Content> = conversation.dropLast(1).map { it.toFirebaseContent() }
             val latestUserMessage = conversation.last().text
 
             val chat = model.startChat(history = history)
-            val response = chat.sendMessage(latestUserMessage)
-            val text = response.text
+            var response = chat.sendMessage(latestUserMessage)
 
+            // Only the first function call in a turn is handled here —
+            // Gemini can chain further actions across follow-up turns.
+            val functionCall = response.functionCalls.firstOrNull()
+            if (functionCall != null) {
+                val resultJson = runAction(functionCall)
+                response = chat.sendMessage(
+                    content(role = "function") {
+                        part(FunctionResponsePart(functionCall.name, resultJson))
+                    }
+                )
+            }
+
+            val text = response.text
             if (text.isNullOrBlank()) {
                 AiResult.Failure("NEAR didn't return a response. Try again.")
             } else {
@@ -53,6 +133,46 @@ class GeminiAiService : AiService {
         }
     }
 
+    private fun runAction(functionCall: FunctionCallPart): JsonObject {
+        val action = functionCall.toNearActionOrNull()
+        val outcome = if (action == null) {
+            ActionOutcome.Failure("I don't recognize that action.")
+        } else {
+            val validationError = ActionValidator.validate(action)
+            if (validationError != null) {
+                ActionOutcome.Failure(validationError)
+            } else {
+                actionExecutor.execute(action)
+            }
+        }
+
+        return JsonObject(
+            mapOf(
+                "status" to JsonPrimitive(if (outcome is ActionOutcome.Success) "success" else "failure"),
+                "message" to JsonPrimitive(
+                    when (outcome) {
+                        is ActionOutcome.Success -> outcome.message
+                        is ActionOutcome.Failure -> outcome.message
+                    }
+                )
+            )
+        )
+    }
+
+    private fun FunctionCallPart.toNearActionOrNull(): NearAction? = when (name) {
+        "open_app" -> args["app_name"]?.jsonPrimitive?.contentOrNull?.let { NearAction.OpenApp(it) }
+        "open_settings" -> args["target"]?.jsonPrimitive?.contentOrNull?.let { NearAction.OpenSettings(it) }
+        "open_website" -> args["url"]?.jsonPrimitive?.contentOrNull?.let { NearAction.OpenWebsite(it) }
+        "web_search" -> args["query"]?.jsonPrimitive?.contentOrNull?.let { NearAction.WebSearch(it) }
+        "create_alarm" -> {
+            val hour = args["hour"]?.jsonPrimitive?.intOrNull
+            val minute = args["minute"]?.jsonPrimitive?.intOrNull
+            val label = args["label"]?.jsonPrimitive?.contentOrNull
+            if (hour != null && minute != null) NearAction.CreateAlarm(hour, minute, label) else null
+        }
+        else -> null
+    }
+
     private fun ChatMessage.toFirebaseContent(): Content {
         val messageText = text
         val firebaseRole = when (role) {
@@ -63,9 +183,6 @@ class GeminiAiService : AiService {
     }
 
     private companion object {
-        // Stable as of late 2026 — check
-        // https://firebase.google.com/docs/ai-logic/models for newer
-        // stable Gemini 3.x releases before relying on this long-term.
         const val MODEL_NAME = "gemini-3.5-flash-lite"
     }
 }

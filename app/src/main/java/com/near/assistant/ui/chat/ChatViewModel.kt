@@ -16,6 +16,7 @@ import com.near.assistant.data.preferences.LanguagePreferenceStore
 import com.near.assistant.data.preferences.MemoryPreferencesStore
 import com.near.assistant.data.preferences.VoiceSettingsStore
 import com.near.assistant.data.repository.ConversationRepository
+import com.near.assistant.device.AndroidActionExecutor
 import com.near.assistant.domain.usecase.SendMessageUseCase
 import com.near.assistant.voice.SpeechInputEvent
 import com.near.assistant.voice.SpeechInputManager
@@ -37,15 +38,15 @@ data class ChatUiState(
 )
 
 /**
- * Milestone 5: conversation history now survives app restarts via Room,
- * unless "Save conversation history" is off in Security & Privacy. A
- * dedicated "New conversation" action clears both the in-memory and
- * persisted history immediately, without needing to go through the
- * Memory screen.
+ * Milestone 6: GeminiAiService is now backed by an AndroidActionExecutor,
+ * so the model can request real device actions (open app, settings,
+ * website, search, alarm) through the Action Engine instead of only
+ * ever returning text.
  */
 class ChatViewModel @JvmOverloads constructor(
     application: Application,
-    private val sendMessageUseCase: SendMessageUseCase = SendMessageUseCase(GeminiAiService())
+    private val sendMessageUseCase: SendMessageUseCase =
+        SendMessageUseCase(GeminiAiService(AndroidActionExecutor(application)))
 ) : AndroidViewModel(application) {
 
     private val languagePreferenceStore = LanguagePreferenceStore(application)
@@ -85,16 +86,13 @@ class ChatViewModel @JvmOverloads constructor(
         _uiState.update { it.copy(input = newValue, errorMessage = null) }
     }
 
-    /** Clears both the on-screen conversation and whatever's persisted, starting fresh. */
     fun startNewConversation() {
         stopListening()
         speechOutputManager.stop()
         _uiState.update {
             it.copy(messages = emptyList(), input = "", isSending = false, errorMessage = null)
         }
-        viewModelScope.launch {
-            conversationRepository.clear()
-        }
+        viewModelScope.launch { conversationRepository.clear() }
     }
 
     fun toggleListening() {

@@ -1,0 +1,31 @@
+package com.near.assistant.domain.action
+
+import com.near.assistant.domain.model.NearAction
+
+/** Returns null if the action is valid, or an error message if not. */
+object ActionValidator {
+
+    private val ALLOWED_SETTINGS_TARGETS = setOf(
+        "wifi", "bluetooth", "display", "sound", "battery", "location", "app_settings"
+    )
+
+    fun validate(action: NearAction): String? = when (action) {
+        is NearAction.OpenApp ->
+            if (action.appName.isBlank()) "No app name given." else null
+        is NearAction.OpenSettings ->
+            if (action.target !in ALLOWED_SETTINGS_TARGETS) {
+                "Unknown settings target: ${action.target}"
+            } else {
+                null
+            }
+        is NearAction.OpenWebsite ->
+            if (action.url.isBlank()) "No URL given." else null
+        is NearAction.WebSearch ->
+            if (action.query.isBlank()) "No search query given." else null
+        is NearAction.CreateAlarm -> when {
+            action.hour !in 0..23 -> "Hour must be between 0 and 23."
+            action.minute !in 0..59 -> "Minute must be between 0 and 59."
+            else -> null
+        }
+    }
+}
