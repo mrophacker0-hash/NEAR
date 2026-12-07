@@ -114,7 +114,7 @@ class GeminiAiService(
             if (functionCall != null) {
                 val resultJson = runAction(functionCall)
                 response = chat.sendMessage(
-                    content(role = "function") {
+                    content(role = "user") {
                         part(FunctionResponsePart(functionCall.name, resultJson))
                     }
                 )
