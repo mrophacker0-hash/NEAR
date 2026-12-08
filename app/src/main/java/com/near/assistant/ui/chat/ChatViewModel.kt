@@ -17,6 +17,8 @@ import com.near.assistant.data.preferences.MemoryPreferencesStore
 import com.near.assistant.data.preferences.VoiceSettingsStore
 import com.near.assistant.data.repository.ConversationRepository
 import com.near.assistant.device.AndroidActionExecutor
+import com.near.assistant.device.CallLauncher
+import com.near.assistant.domain.model.PendingConfirmation
 import com.near.assistant.domain.usecase.SendMessageUseCase
 import com.near.assistant.voice.SpeechInputEvent
 import com.near.assistant.voice.SpeechInputManager
@@ -34,14 +36,16 @@ data class ChatUiState(
     val input: String = "",
     val isSending: Boolean = false,
     val isListening: Boolean = false,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val pendingConfirmation: PendingConfirmation? = null
 )
 
 /**
- * Milestone 6: GeminiAiService is now backed by an AndroidActionExecutor,
- * so the model can request real device actions (open app, settings,
- * website, search, alarm) through the Action Engine instead of only
- * ever returning text.
+ * Milestone 7: calling is confirmation-gated. When Gemini requests
+ * place_call and a contact resolves to exactly one match, sendMessage()
+ * surfaces a PendingConfirmation instead of dialing — confirmPendingCall
+ * is the only path that actually opens the dialer, and it's only ever
+ * reachable from the user tapping Confirm in the UI dialog.
  */
 class ChatViewModel @JvmOverloads constructor(
     application: Application,
@@ -68,6 +72,8 @@ class ChatViewModel @JvmOverloads constructor(
     private val speechOutputManager = (application as NearApplication).speechOutputManager
     val isSpeaking: StateFlow<Boolean> = speechOutputManager.isSpeaking
 
+    private val callLauncher = CallLauncher(application)
+
     private var listenJob: Job? = null
 
     private val _uiState = MutableStateFlow(ChatUiState())
@@ -90,7 +96,13 @@ class ChatViewModel @JvmOverloads constructor(
         stopListening()
         speechOutputManager.stop()
         _uiState.update {
-            it.copy(messages = emptyList(), input = "", isSending = false, errorMessage = null)
+            it.copy(
+                messages = emptyList(),
+                input = "",
+                isSending = false,
+                errorMessage = null,
+                pendingConfirmation = null
+            )
         }
         viewModelScope.launch { conversationRepository.clear() }
     }
@@ -131,6 +143,23 @@ class ChatViewModel @JvmOverloads constructor(
 
     fun stopSpeaking() {
         speechOutputManager.stop()
+    }
+
+    fun confirmPendingCall() {
+        val pending = _uiState.value.pendingConfirmation ?: return
+        callLauncher.dial(pending.phoneNumber)
+        _uiState.update { it.copy(pendingConfirmation = null) }
+    }
+
+    fun cancelPendingCall() {
+        _uiState.update { it.copy(pendingConfirmation = null) }
+        val cancelMessage = ChatMessage(role = ChatMessage.Role.MODEL, text = "Okay, not calling.")
+        _uiState.update { it.copy(messages = it.messages + cancelMessage) }
+        viewModelScope.launch {
+            if (memoryPreferences.value.persistConversation) {
+                conversationRepository.append(cancelMessage)
+            }
+        }
     }
 
     fun sendMessage() {
@@ -181,6 +210,21 @@ class ChatViewModel @JvmOverloads constructor(
                 }
                 is AiResult.Failure -> {
                     _uiState.update { it.copy(isSending = false, errorMessage = result.message) }
+                }
+                is AiResult.ConfirmationRequired -> {
+                    val prompt = "Found ${result.pending.contactName} (${result.pending.phoneNumber}). " +
+                        "Want me to open the dialer to call them?"
+                    val promptMessage = ChatMessage(role = ChatMessage.Role.MODEL, text = prompt)
+                    _uiState.update {
+                        it.copy(
+                            messages = it.messages + promptMessage,
+                            isSending = false,
+                            pendingConfirmation = result.pending
+                        )
+                    }
+                    if (memoryPreferences.value.persistConversation) {
+                        conversationRepository.append(promptMessage)
+                    }
                 }
             }
         }

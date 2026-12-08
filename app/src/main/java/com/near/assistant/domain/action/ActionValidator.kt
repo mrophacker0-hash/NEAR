@@ -27,5 +27,7 @@ object ActionValidator {
             action.minute !in 0..59 -> "Minute must be between 0 and 59."
             else -> null
         }
+        is NearAction.PlaceCall ->
+            if (action.contactName.isBlank()) "No contact name given." else null
     }
 }

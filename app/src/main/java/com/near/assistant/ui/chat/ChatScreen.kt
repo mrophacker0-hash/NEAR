@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -28,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -174,6 +176,20 @@ fun ChatScreen(
                 Icon(Icons.Default.Send, contentDescription = "Send")
             }
         }
+    }
+
+    uiState.pendingConfirmation?.let { pending ->
+        AlertDialog(
+            onDismissRequest = viewModel::cancelPendingCall,
+            title = { Text("Confirm call") },
+            text = { Text("Call ${pending.contactName} at ${pending.phoneNumber}?") },
+            confirmButton = {
+                TextButton(onClick = viewModel::confirmPendingCall) { Text("Call") }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::cancelPendingCall) { Text("Cancel") }
+            }
+        )
     }
 }
 

@@ -3,6 +3,7 @@ package com.near.assistant.device
 import android.content.Context
 import com.near.assistant.domain.action.ActionExecutor
 import com.near.assistant.domain.model.ActionOutcome
+import com.near.assistant.domain.model.ContactResolution
 import com.near.assistant.domain.model.NearAction
 
 class AndroidActionExecutor(context: Context) : ActionExecutor {
@@ -10,6 +11,7 @@ class AndroidActionExecutor(context: Context) : ActionExecutor {
     private val settingsLauncher = SettingsLauncher(context)
     private val webLauncher = WebLauncher(context)
     private val alarmLauncher = AlarmLauncher(context)
+    private val contactResolver = ContactResolver(context)
 
     override fun execute(action: NearAction): ActionOutcome = when (action) {
         is NearAction.OpenApp ->
@@ -43,5 +45,20 @@ class AndroidActionExecutor(context: Context) : ActionExecutor {
             } else {
                 ActionOutcome.Failure("Couldn't open the alarm screen.")
             }
+        is NearAction.PlaceCall ->
+            // Calls must go through resolveCall() + an in-app confirmation
+            // first; this path is a defensive fallback that should never
+            // actually be reached (see GeminiAiService).
+            ActionOutcome.Failure("Calls require confirmation first.")
+    }
+
+    override fun resolveCall(contactName: String): ContactResolution {
+        if (!contactResolver.hasPermission()) return ContactResolution.PermissionMissing
+        val matches = contactResolver.search(contactName)
+        return when {
+            matches.isEmpty() -> ContactResolution.NotFound
+            matches.size == 1 -> ContactResolution.Found(matches[0].first, matches[0].second)
+            else -> ContactResolution.Ambiguous(matches.map { "${it.first} (${it.second})" })
+        }
     }
 }

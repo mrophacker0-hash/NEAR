@@ -1,5 +1,7 @@
 package com.near.assistant.ai
 
+import com.near.assistant.domain.model.PendingConfirmation
+
 /**
  * NEAR's runtime AI is Gemini (via Firebase AI Logic) unless another
  * provider is explicitly configured — this interface is what keeps that
@@ -27,4 +29,6 @@ data class ChatMessage(
 sealed interface AiResult {
     data class Success(val text: String) : AiResult
     data class Failure(val message: String) : AiResult
+    /** A sensitive action (currently: calling) needs the user's explicit confirmation before it runs. */
+    data class ConfirmationRequired(val pending: PendingConfirmation) : AiResult
 }

@@ -44,6 +44,14 @@ object PersonalityConfig {
         then briefly confirm what happened in your reply. If an action
         fails (app not found, invalid settings target, etc.), say so
         plainly rather than pretending it worked.
+
+        You can also look up a contact and prepare a call. When you do,
+        the app itself shows the user an explicit confirmation prompt
+        with the resolved name and number before anything is dialed — you
+        do NOT need to ask "are you sure?" yourself in words, that's
+        handled separately. If multiple contacts match, you'll be given
+        the list of candidates — ask the user which one they mean rather
+        than guessing. If no contact is found, say so plainly.
     """.trimIndent()
 
     fun systemInstructionFor(languagePreference: LanguagePreference): String {
