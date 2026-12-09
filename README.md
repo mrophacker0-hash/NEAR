@@ -6,41 +6,39 @@ Studio required).
 
 ## Current status
 
-**Milestone 8 — Accessibility-based screen automation.** Builds on
-Milestones 1–7 with:
+**Milestone 9 — Security and authentication.** Builds on Milestones 1–8
+with:
 
-- `NearAccessibilityService`: reads the current screen's node tree and
-  can tap an element by visible text, type into a field, scroll a
-  standard scrollable container, and press Back. Must be enabled
-  manually in system Settings — no app can self-enable Accessibility
-  access, by Android design.
-- Five new Action Engine actions (`read_screen`, `tap_element`,
-  `type_text`, `scroll_screen`, `go_back`), each gated behind a master
-  "Allow automation" toggle (off by default) **and** the Accessibility
-  Service actually being connected.
-- `GeminiAiService` now chains up to 6 function calls per message
-  instead of just one, so compound requests like "open YouTube and
-  search for cat videos" can complete as a single ask — bounded so it
-  can't run away, and it still stops immediately (no auto-continuing)
-  the moment a sensitive action like calling needs confirmation.
-- A real **Automation** screen: the master toggle, Accessibility Service
-  connection status with a direct link to enable it, and a persisted
-  action history log.
+- Real BiometricPrompt integration (`androidx.biometric`, stable 1.1.0),
+  gating NEAR's two genuinely sensitive actions — confirming a call, and
+  clearing conversation history or long-term memory — on top of the
+  existing in-app confirmation dialogs, not instead of them.
+- Falls back to PIN/pattern/password if no biometric is enrolled, and
+  skips the prompt entirely on devices with no secure lock screen set up
+  at all, rather than permanently blocking a feature the user has no way
+  to unlock.
+- A 5-minute in-memory "session" window — authenticate once, further
+  sensitive actions shortly after don't re-prompt.
+- A new toggle in **Security & Privacy**: "Require biometric
+  confirmation for sensitive actions" (on by default).
 
-**Honest limitations (brief's own caution, taken seriously):**
-- Secure screens, banking apps, games, and apps with anti-automation
-  protections can and do block this. NEAR reports failure rather than
-  pretending something worked.
-- Scrolling only works via the standard accessibility scroll action on
-  normal scrollable containers — no gesture-based swipe fallback this
-  milestone, so custom-rendered content without a scroll action won't
-  respond.
-- Still no background/always-on automation and no wake word — every
-  action here is still triggered by an explicit chat message.
+**Deliberately not implemented:** voice-based owner verification. The
+brief is explicit that voice verification must never be treated as real
+authentication on its own, and a half-built speaker-verification system
+(proper enrollment, voice embeddings) would be a much larger, separate
+project — shipping something weak and calling it security would be worse
+than not having it. BiometricPrompt is the actual authentication
+mechanism here.
 
-Still not implemented: security beyond App Check/memory/automation
-toggles, background monitoring, internet research summarization, coding
-assistant mode — later milestones.
+**Also deliberately not added:** `EncryptedSharedPreferences` or similar
+encryption-at-rest. NEAR doesn't store passwords, tokens, or other
+secrets in its own preferences — standard Android per-app sandboxing
+already protects what IS stored. That's the right point to add
+encryption, not before.
+
+Still not implemented: background monitoring, internet research
+summarization, coding assistant mode, release-build optimization —
+later milestones.
 
 ## Building
 
@@ -50,13 +48,12 @@ assembles a debug APK, uploaded as the `near-debug-apk` artifact.
 ## Testing this milestone
 
 - CI must go green with the APK artifact attached.
-- On-device: go to the **Automation** screen, turn on "Allow
-  automation", tap "Open Accessibility Settings", find NEAR in the list,
-  and enable it there (Android will warn you about the permissions this
-  grants — that's normal for any accessibility service). Come back to
-  NEAR and tap Refresh to confirm it shows "Connected". Then in Chat try
-  "open Chrome and search for today's weather" — NEAR should open Chrome,
-  read the screen, and type into the search bar. Check the Automation
-  screen's action history afterward to see each step logged. Try turning
-  the master toggle off and confirm automation actions fail cleanly with
-  a clear message instead of silently doing nothing.
+- On-device, with "Require biometric confirmation" on (the default): ask
+  NEAR to call a contact, tap Call in the confirmation dialog — you
+  should see your phone's own biometric/lock-screen prompt before the
+  dialer opens. Try it again within 5 minutes and confirm it does NOT
+  re-prompt (session window). In Memory, try "Clear conversation
+  history" or "Clear all long-term memory" and confirm the same
+  biometric step appears after the existing Clear dialog. Turn the
+  toggle off in Security & Privacy and confirm both flows skip
+  biometric and act immediately after the existing dialogs.

@@ -9,6 +9,8 @@ import com.near.assistant.ai.ChatMessage
 import com.near.assistant.data.local.AppDatabase
 import com.near.assistant.data.preferences.MemoryPreferences
 import com.near.assistant.data.preferences.MemoryPreferencesStore
+import com.near.assistant.data.preferences.SecurityPreferences
+import com.near.assistant.data.preferences.SecurityPreferencesStore
 import com.near.assistant.data.repository.ConversationRepository
 import com.near.assistant.data.repository.MemoryFact
 import com.near.assistant.data.repository.MemoryRepository
@@ -27,12 +29,16 @@ class MemoryViewModel(application: Application) : AndroidViewModel(application) 
     private val memoryRepository = MemoryRepository(database.memoryFactDao())
     private val conversationRepository = ConversationRepository(database.conversationDao())
     private val memoryPreferencesStore = MemoryPreferencesStore(application)
+    private val securityPreferencesStore = SecurityPreferencesStore(application)
 
     val facts: StateFlow<List<MemoryFact>> = memoryRepository.facts
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val memoryPreferences: StateFlow<MemoryPreferences> = memoryPreferencesStore.preferences
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MemoryPreferences())
+
+    val securityPreferences: StateFlow<SecurityPreferences> = securityPreferencesStore.preferences
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SecurityPreferences())
 
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()

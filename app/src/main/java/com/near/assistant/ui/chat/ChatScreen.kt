@@ -44,6 +44,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.near.assistant.ai.ChatMessage
+import com.near.assistant.security.AuthSession
+import com.near.assistant.ui.components.rememberBiometricAuthLauncher
 
 @Composable
 fun ChatScreen(
@@ -51,8 +53,10 @@ fun ChatScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val isSpeaking by viewModel.isSpeaking.collectAsState()
+    val securityPreferences by viewModel.securityPreferences.collectAsState()
     val listState = rememberLazyListState()
     val context = LocalContext.current
+    val biometricAuth = rememberBiometricAuthLauncher()
     var micPermissionDenied by remember { mutableStateOf(false) }
 
     val micPermissionLauncher = rememberLauncherForActivityResult(
@@ -184,7 +188,25 @@ fun ChatScreen(
             title = { Text("Confirm call") },
             text = { Text("Call ${pending.contactName} at ${pending.phoneNumber}?") },
             confirmButton = {
-                TextButton(onClick = viewModel::confirmPendingCall) { Text("Call") }
+                TextButton(
+                    onClick = {
+                        if (securityPreferences.requireBiometricForSensitiveActions &&
+                            !AuthSession.isRecentlyAuthenticated()
+                        ) {
+                            biometricAuth(
+                                "Confirm call",
+                                "Authenticate to call ${pending.contactName}",
+                                {
+                                    AuthSession.markAuthenticated()
+                                    viewModel.confirmPendingCall()
+                                },
+                                { viewModel.cancelPendingCall() }
+                            )
+                        } else {
+                            viewModel.confirmPendingCall()
+                        }
+                    }
+                ) { Text("Call") }
             },
             dismissButton = {
                 TextButton(onClick = viewModel::cancelPendingCall) { Text("Cancel") }

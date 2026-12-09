@@ -34,6 +34,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.near.assistant.security.AuthSession
+import com.near.assistant.ui.components.rememberBiometricAuthLauncher
 import kotlinx.coroutines.delay
 
 @Composable
@@ -42,13 +44,31 @@ fun MemoryScreen(
 ) {
     val facts by viewModel.facts.collectAsState()
     val memoryPreferences by viewModel.memoryPreferences.collectAsState()
+    val securityPreferences by viewModel.securityPreferences.collectAsState()
     val statusMessage by viewModel.statusMessage.collectAsState()
     val exportedFileUri by viewModel.exportedFileUri.collectAsState()
     val context = LocalContext.current
+    val biometricAuth = rememberBiometricAuthLauncher()
 
     var newFactText by remember { mutableStateOf("") }
     var showClearFactsConfirm by remember { mutableStateOf(false) }
     var showClearConversationConfirm by remember { mutableStateOf(false) }
+
+    fun runSecurely(action: () -> Unit) {
+        if (securityPreferences.requireBiometricForSensitiveActions && !AuthSession.isRecentlyAuthenticated()) {
+            biometricAuth(
+                "Confirm",
+                "Authenticate to continue",
+                {
+                    AuthSession.markAuthenticated()
+                    action()
+                },
+                { /* authentication failed or cancelled — do nothing further */ }
+            )
+        } else {
+            action()
+        }
+    }
 
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -182,8 +202,8 @@ fun MemoryScreen(
             text = { Text("This permanently deletes everything NEAR remembers long-term. This can't be undone.") },
             confirmButton = {
                 TextButton(onClick = {
-                    viewModel.clearAllFacts()
                     showClearFactsConfirm = false
+                    runSecurely { viewModel.clearAllFacts() }
                 }) { Text("Clear") }
             },
             dismissButton = {
@@ -199,8 +219,8 @@ fun MemoryScreen(
             text = { Text("This permanently deletes NEAR's saved chat history. This can't be undone.") },
             confirmButton = {
                 TextButton(onClick = {
-                    viewModel.clearConversationHistory()
                     showClearConversationConfirm = false
+                    runSecurely { viewModel.clearConversationHistory() }
                 }) { Text("Clear") }
             },
             dismissButton = {

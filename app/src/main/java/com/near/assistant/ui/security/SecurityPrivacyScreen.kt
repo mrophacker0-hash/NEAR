@@ -23,7 +23,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 fun SecurityPrivacyScreen(
     viewModel: SecurityPrivacyViewModel = viewModel()
 ) {
-    val preferences by viewModel.memoryPreferences.collectAsState()
+    val memoryPreferences by viewModel.memoryPreferences.collectAsState()
+    val securityPreferences by viewModel.securityPreferences.collectAsState()
 
     Column(
         modifier = Modifier
@@ -40,17 +41,52 @@ fun SecurityPrivacyScreen(
         )
         Text(
             text = "Conversation history and long-term memory facts are stored only " +
-                "in a local database on this device. Nothing is uploaded, synced, or " +
-                "backed up to any server by NEAR itself. Your messages are sent to " +
-                "Google's Gemini API (via Firebase AI Logic) to generate replies, " +
-                "governed by Google's own data handling — but the stored history and " +
-                "memory facts you see in the Memory screen live only here. NEAR does " +
-                "not automatically scan your messages for passwords, tokens, or " +
-                "other secrets and never stores them automatically — long-term " +
-                "memory only ever contains what you manually type into the Memory " +
-                "screen.",
+                "in a local database on this device, protected by Android's normal " +
+                "per-app sandboxing — nothing is uploaded, synced, or backed up to " +
+                "any server by NEAR itself. Your messages are sent to Google's " +
+                "Gemini API (via Firebase AI Logic) to generate replies, governed by " +
+                "Google's own data handling. NEAR does not automatically scan your " +
+                "messages for passwords, tokens, or other secrets and never stores " +
+                "them automatically — long-term memory only ever contains what you " +
+                "manually type into the Memory screen. Because nothing genuinely " +
+                "secret is stored, there's no separate encryption layer on top of " +
+                "Android's own app sandbox right now — that's the right place to add " +
+                "one if that ever changes.",
             style = MaterialTheme.typography.bodyMedium
         )
+
+        Text(
+            text = "Confirming sensitive actions",
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(top = 24.dp, bottom = 8.dp)
+        )
+        Text(
+            text = "Calling someone and clearing stored data both require your " +
+                "explicit confirmation first. When the toggle below is on, that " +
+                "confirmation includes your phone's biometric or screen-lock prompt " +
+                "— real Android authentication, not anything NEAR invents itself. " +
+                "Once you've authenticated, further sensitive actions within about 5 " +
+                "minutes won't re-prompt. If your device has no biometric or screen " +
+                "lock set up at all, NEAR skips this step rather than blocking you " +
+                "out of a feature you have no way to unlock.",
+            style = MaterialTheme.typography.bodyMedium
+        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = "Require biometric confirmation for sensitive actions")
+            }
+            Switch(
+                checked = securityPreferences.requireBiometricForSensitiveActions,
+                onCheckedChange = viewModel::setRequireBiometric
+            )
+        }
 
         Row(
             modifier = Modifier
@@ -67,7 +103,7 @@ fun SecurityPrivacyScreen(
                 )
             }
             Switch(
-                checked = preferences.persistConversation,
+                checked = memoryPreferences.persistConversation,
                 onCheckedChange = viewModel::setPersistConversation
             )
         }
@@ -87,7 +123,7 @@ fun SecurityPrivacyScreen(
                 )
             }
             Switch(
-                checked = preferences.allowLongTermMemory,
+                checked = memoryPreferences.allowLongTermMemory,
                 onCheckedChange = viewModel::setAllowLongTermMemory
             )
         }

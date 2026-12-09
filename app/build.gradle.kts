@@ -14,8 +14,8 @@ android {
         applicationId = "com.near.assistant"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "0.8.0-milestone8"
+        versionCode = 9
+        versionName = "0.9.0-milestone9"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -70,6 +70,8 @@ dependencies {
     ksp(libs.androidx.room.compiler)
 
     implementation(libs.kotlinx.serialization.json)
+
+    implementation(libs.androidx.biometric)
 
     testImplementation(libs.junit)
 

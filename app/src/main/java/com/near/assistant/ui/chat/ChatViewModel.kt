@@ -14,6 +14,8 @@ import com.near.assistant.core.VoiceSettings
 import com.near.assistant.data.local.AppDatabase
 import com.near.assistant.data.preferences.LanguagePreferenceStore
 import com.near.assistant.data.preferences.MemoryPreferencesStore
+import com.near.assistant.data.preferences.SecurityPreferences
+import com.near.assistant.data.preferences.SecurityPreferencesStore
 import com.near.assistant.data.preferences.VoiceSettingsStore
 import com.near.assistant.data.repository.ConversationRepository
 import com.near.assistant.device.AndroidActionExecutor
@@ -41,11 +43,12 @@ data class ChatUiState(
 )
 
 /**
- * Milestone 7: calling is confirmation-gated. When Gemini requests
- * place_call and a contact resolves to exactly one match, sendMessage()
- * surfaces a PendingConfirmation instead of dialing — confirmPendingCall
- * is the only path that actually opens the dialer, and it's only ever
- * reachable from the user tapping Confirm in the UI dialog.
+ * Milestone 9: exposes securityPreferences so ChatScreen can decide
+ * whether confirming a call should go through BiometricPrompt first.
+ * confirmPendingCall()/cancelPendingCall() themselves are unchanged —
+ * the biometric gate is a Composable-layer concern, not baked into the
+ * ViewModel, since BiometricPrompt needs an Activity reference the
+ * ViewModel doesn't (and shouldn't) hold.
  */
 class ChatViewModel @JvmOverloads constructor(
     application: Application,
@@ -64,6 +67,10 @@ class ChatViewModel @JvmOverloads constructor(
     private val memoryPreferencesStore = MemoryPreferencesStore(application)
     private val memoryPreferences = memoryPreferencesStore.preferences
         .stateIn(viewModelScope, SharingStarted.Eagerly, com.near.assistant.data.preferences.MemoryPreferences())
+
+    private val securityPreferencesStore = SecurityPreferencesStore(application)
+    val securityPreferences: StateFlow<SecurityPreferences> = securityPreferencesStore.preferences
+        .stateIn(viewModelScope, SharingStarted.Eagerly, SecurityPreferences())
 
     private val database = AppDatabase.getInstance(application)
     private val conversationRepository = ConversationRepository(database.conversationDao())
