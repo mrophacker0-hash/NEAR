@@ -6,32 +6,41 @@ Studio required).
 
 ## Current status
 
-**Milestone 7 — Contacts and calling workflow.** Builds on Milestones
-1–6 with:
+**Milestone 8 — Accessibility-based screen automation.** Builds on
+Milestones 1–7 with:
 
-- Contact search via `READ_CONTACTS` (dangerous, runtime-requested).
-  Duplicate names are resolved conversationally — Gemini gets the
-  candidate list and asks the user which one, rather than a separate
-  picker screen.
-- Calling is genuinely confirmation-gated now (the first sensitive
-  action per the brief): NEAR resolves the contact, then shows an
-  in-app Confirm/Cancel dialog with the resolved name and number before
-  anything happens. Confirming opens the system dialer pre-filled
-  (`ACTION_DIAL`) — NEAR never dials directly (`ACTION_CALL`), so no
-  `CALL_PHONE` permission is requested at all. The user still has to tap
-  Call themselves in the dialer: two confirmation layers, not one.
-- A real **Permissions** screen: Microphone and Contacts grant status
-  with Grant buttons, serving as a dashboard rather than only surfacing
-  permission needs mid-conversation.
+- `NearAccessibilityService`: reads the current screen's node tree and
+  can tap an element by visible text, type into a field, scroll a
+  standard scrollable container, and press Back. Must be enabled
+  manually in system Settings — no app can self-enable Accessibility
+  access, by Android design.
+- Five new Action Engine actions (`read_screen`, `tap_element`,
+  `type_text`, `scroll_screen`, `go_back`), each gated behind a master
+  "Allow automation" toggle (off by default) **and** the Accessibility
+  Service actually being connected.
+- `GeminiAiService` now chains up to 6 function calls per message
+  instead of just one, so compound requests like "open YouTube and
+  search for cat videos" can complete as a single ask — bounded so it
+  can't run away, and it still stops immediately (no auto-continuing)
+  the moment a sensitive action like calling needs confirmation.
+- A real **Automation** screen: the master toggle, Accessibility Service
+  connection status with a direct link to enable it, and a persisted
+  action history log.
 
-Still not implemented: screen automation/accessibility, security beyond
-App Check and memory toggles, background monitoring — later milestones.
+**Honest limitations (brief's own caution, taken seriously):**
+- Secure screens, banking apps, games, and apps with anti-automation
+  protections can and do block this. NEAR reports failure rather than
+  pretending something worked.
+- Scrolling only works via the standard accessibility scroll action on
+  normal scrollable containers — no gesture-based swipe fallback this
+  milestone, so custom-rendered content without a scroll action won't
+  respond.
+- Still no background/always-on automation and no wake word — every
+  action here is still triggered by an explicit chat message.
 
-## Permissions this milestone adds
-
-- `READ_CONTACTS` — requested at runtime, used only for contact search.
-- Deliberately NOT added: `CALL_PHONE`. Calling always goes through the
-  system dialer (`ACTION_DIAL`), which needs no dangerous permission.
+Still not implemented: security beyond App Check/memory/automation
+toggles, background monitoring, internet research summarization, coding
+assistant mode — later milestones.
 
 ## Building
 
@@ -41,10 +50,13 @@ assembles a debug APK, uploaded as the `near-debug-apk` artifact.
 ## Testing this milestone
 
 - CI must go green with the APK artifact attached.
-- On-device: grant Contacts permission (via Permissions screen or when
-  prompted), then in Chat try "call mom" (or any contact name) — NEAR
-  should resolve it and show a Confirm/Cancel dialog with the actual
-  name and number. Confirming should open the dialer pre-filled; you
-  still have to tap Call yourself. Try a name matching multiple contacts
-  and confirm NEAR asks which one. Try a name matching none and confirm
-  NEAR says so plainly.
+- On-device: go to the **Automation** screen, turn on "Allow
+  automation", tap "Open Accessibility Settings", find NEAR in the list,
+  and enable it there (Android will warn you about the permissions this
+  grants — that's normal for any accessibility service). Come back to
+  NEAR and tap Refresh to confirm it shows "Connected". Then in Chat try
+  "open Chrome and search for today's weather" — NEAR should open Chrome,
+  read the screen, and type into the search bar. Check the Automation
+  screen's action history afterward to see each step logged. Try turning
+  the master toggle off and confirm automation actions fail cleanly with
+  a clear message instead of silently doing nothing.

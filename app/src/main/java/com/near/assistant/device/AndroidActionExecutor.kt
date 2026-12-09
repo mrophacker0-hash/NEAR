@@ -1,6 +1,10 @@
 package com.near.assistant.device
 
 import android.content.Context
+import com.near.assistant.automation.ScreenAutomator
+import com.near.assistant.data.local.AppDatabase
+import com.near.assistant.data.preferences.AutomationPreferences
+import com.near.assistant.data.repository.AutomationLogRepository
 import com.near.assistant.domain.action.ActionExecutor
 import com.near.assistant.domain.model.ActionOutcome
 import com.near.assistant.domain.model.ContactResolution
@@ -12,8 +16,12 @@ class AndroidActionExecutor(context: Context) : ActionExecutor {
     private val webLauncher = WebLauncher(context)
     private val alarmLauncher = AlarmLauncher(context)
     private val contactResolver = ContactResolver(context)
+    private val screenAutomator = ScreenAutomator(
+        AutomationPreferences(context),
+        AutomationLogRepository(AppDatabase.getInstance(context).automationLogDao())
+    )
 
-    override fun execute(action: NearAction): ActionOutcome = when (action) {
+    override suspend fun execute(action: NearAction): ActionOutcome = when (action) {
         is NearAction.OpenApp ->
             if (appLauncher.launch(action.appName)) {
                 ActionOutcome.Success("Opened ${action.appName}.")
@@ -50,6 +58,11 @@ class AndroidActionExecutor(context: Context) : ActionExecutor {
             // first; this path is a defensive fallback that should never
             // actually be reached (see GeminiAiService).
             ActionOutcome.Failure("Calls require confirmation first.")
+        is NearAction.TapElement -> screenAutomator.tap(action.matchText)
+        is NearAction.TypeText -> screenAutomator.typeText(action.text, action.targetHint)
+        is NearAction.ScrollScreen -> screenAutomator.scroll(action.direction)
+        NearAction.GoBack -> screenAutomator.goBack()
+        NearAction.ReadScreen -> screenAutomator.readScreen()
     }
 
     override fun resolveCall(contactName: String): ContactResolution {

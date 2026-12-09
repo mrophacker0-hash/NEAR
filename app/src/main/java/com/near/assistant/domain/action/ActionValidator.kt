@@ -8,6 +8,7 @@ object ActionValidator {
     private val ALLOWED_SETTINGS_TARGETS = setOf(
         "wifi", "bluetooth", "display", "sound", "battery", "location", "app_settings"
     )
+    private val ALLOWED_SCROLL_DIRECTIONS = setOf("up", "down", "left", "right")
 
     fun validate(action: NearAction): String? = when (action) {
         is NearAction.OpenApp ->
@@ -29,5 +30,17 @@ object ActionValidator {
         }
         is NearAction.PlaceCall ->
             if (action.contactName.isBlank()) "No contact name given." else null
+        is NearAction.TapElement ->
+            if (action.matchText.isBlank()) "No element text given." else null
+        is NearAction.TypeText ->
+            if (action.text.isBlank()) "No text given to type." else null
+        is NearAction.ScrollScreen ->
+            if (action.direction !in ALLOWED_SCROLL_DIRECTIONS) {
+                "Direction must be up, down, left, or right."
+            } else {
+                null
+            }
+        NearAction.GoBack -> null
+        NearAction.ReadScreen -> null
     }
 }

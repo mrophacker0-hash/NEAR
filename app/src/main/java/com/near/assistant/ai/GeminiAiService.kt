@@ -29,14 +29,12 @@ import kotlinx.serialization.json.jsonPrimitive
  * action by name and typed arguments via a declared Tool — it never
  * executes anything itself.
  *
- * place_call is handled differently from the others: it's sensitive
- * (brief: calls need confirmation), and its confirmation needs to show
- * the RESOLVED contact (name + number), not just echo back whatever the
- * user typed — so NEAR resolves the contact first, then returns
- * AiResult.ConfirmationRequired instead of completing the normal
- * function-response round trip. The actual dial only happens after the
- * user taps Confirm in the UI (see ChatViewModel), using a separate,
- * permission-free dialer-only launcher.
+ * Milestone 8: up to MAX_FUNCTION_CALL_STEPS function calls are now
+ * handled per user message (previously just one), so compound requests
+ * like "open YouTube and search for cat videos" can complete as a single
+ * ask. The loop stops immediately — without auto-continuing — the
+ * moment a sensitive action (currently: calling) needs the user's
+ * explicit confirmation.
  *
  * This SDK is new and its API surface may shift — verify against
  * https://firebase.google.com/docs/ai-logic if a future release renames
@@ -99,6 +97,47 @@ class GeminiAiService(
                     parameters = mapOf(
                         "contact_name" to Schema.string("The contact's name as the user said it.")
                     )
+                ),
+                FunctionDeclaration(
+                    name = "read_screen",
+                    description = "Reads a short summary of what's visible on the current screen (buttons, " +
+                        "text, fields). Use this if you're unsure what to tap or type next, or right after " +
+                        "opening an app before trying to interact with it.",
+                    parameters = emptyMap()
+                ),
+                FunctionDeclaration(
+                    name = "tap_element",
+                    description = "Taps a button or element on the currently visible screen, matched by its " +
+                        "visible text or label. Requires NEAR's Accessibility Service to be enabled; if it's " +
+                        "not, this will fail and you should tell the user to enable it on the Automation screen.",
+                    parameters = mapOf(
+                        "match_text" to Schema.string(
+                            "The visible text or label of the element to tap, as closely as you can describe it."
+                        )
+                    )
+                ),
+                FunctionDeclaration(
+                    name = "type_text",
+                    description = "Types text into the currently focused or best-matching text field on screen.",
+                    parameters = mapOf(
+                        "text" to Schema.string("The text to type."),
+                        "target_hint" to Schema.string(
+                            "Optional hint about which field, e.g. its placeholder or nearby label."
+                        )
+                    ),
+                    optionalParameters = listOf("target_hint")
+                ),
+                FunctionDeclaration(
+                    name = "scroll_screen",
+                    description = "Scrolls the current screen.",
+                    parameters = mapOf(
+                        "direction" to Schema.string("One of: up, down, left, right.")
+                    )
+                ),
+                FunctionDeclaration(
+                    name = "go_back",
+                    description = "Presses the system Back action.",
+                    parameters = emptyMap()
                 )
             )
         )
@@ -124,10 +163,9 @@ class GeminiAiService(
             val chat = model.startChat(history = history)
             var response = chat.sendMessage(latestUserMessage)
 
-            // Only the first function call in a turn is handled here —
-            // Gemini can chain further actions across follow-up turns.
-            val functionCall = response.functionCalls.firstOrNull()
-            if (functionCall != null) {
+            var steps = 0
+            while (steps < MAX_FUNCTION_CALL_STEPS) {
+                val functionCall = response.functionCalls.firstOrNull() ?: break
                 val action = functionCall.toNearActionOrNull()
 
                 if (action is NearAction.PlaceCall) {
@@ -176,6 +214,7 @@ class GeminiAiService(
                         }
                     )
                 }
+                steps++
             }
 
             val text = response.text
@@ -206,7 +245,7 @@ class GeminiAiService(
             )
         }
 
-    private fun runAction(functionCall: FunctionCallPart): JsonObject {
+    private suspend fun runAction(functionCall: FunctionCallPart): JsonObject {
         val action = functionCall.toNearActionOrNull()
         val outcome = if (action == null) {
             ActionOutcome.Failure("I don't recognize that action.")
@@ -244,6 +283,14 @@ class GeminiAiService(
             if (hour != null && minute != null) NearAction.CreateAlarm(hour, minute, label) else null
         }
         "place_call" -> args["contact_name"]?.jsonPrimitive?.contentOrNull?.let { NearAction.PlaceCall(it) }
+        "read_screen" -> NearAction.ReadScreen
+        "tap_element" -> args["match_text"]?.jsonPrimitive?.contentOrNull?.let { NearAction.TapElement(it) }
+        "type_text" -> args["text"]?.jsonPrimitive?.contentOrNull?.let { text ->
+            val hint = args["target_hint"]?.jsonPrimitive?.contentOrNull
+            NearAction.TypeText(text, hint)
+        }
+        "scroll_screen" -> args["direction"]?.jsonPrimitive?.contentOrNull?.let { NearAction.ScrollScreen(it) }
+        "go_back" -> NearAction.GoBack
         else -> null
     }
 
@@ -258,5 +305,6 @@ class GeminiAiService(
 
     private companion object {
         const val MODEL_NAME = "gemini-3.5-flash-lite"
+        const val MAX_FUNCTION_CALL_STEPS = 6
     }
 }

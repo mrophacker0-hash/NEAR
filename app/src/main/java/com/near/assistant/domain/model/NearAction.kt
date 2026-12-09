@@ -5,11 +5,11 @@ package com.near.assistant.domain.model
  * Gemini can only ever request one of these by name and arguments via
  * function calling — it never executes anything directly.
  *
- * PlaceCall is the one sensitive action so far (brief: calls need
- * confirmation). It's handled specially in GeminiAiService: Gemini
- * requests it, NEAR resolves the contact first, then an in-app
- * confirmation dialog shows the resolved name and number before the
- * dialer opens — nothing is dialed automatically.
+ * PlaceCall is the one sensitive action (brief: calls need confirmation)
+ * — handled specially in GeminiAiService. The five automation actions
+ * (TapElement, TypeText, ScrollScreen, GoBack, ReadScreen) are gated
+ * behind a master "Allow automation" toggle plus the Accessibility
+ * Service actually being connected, enforced in ScreenAutomator.
  */
 sealed interface NearAction {
     data class OpenApp(val appName: String) : NearAction
@@ -18,6 +18,11 @@ sealed interface NearAction {
     data class WebSearch(val query: String) : NearAction
     data class CreateAlarm(val hour: Int, val minute: Int, val label: String?) : NearAction
     data class PlaceCall(val contactName: String) : NearAction
+    data class TapElement(val matchText: String) : NearAction
+    data class TypeText(val text: String, val targetHint: String?) : NearAction
+    data class ScrollScreen(val direction: String) : NearAction
+    data object GoBack : NearAction
+    data object ReadScreen : NearAction
 }
 
 sealed interface ActionOutcome {

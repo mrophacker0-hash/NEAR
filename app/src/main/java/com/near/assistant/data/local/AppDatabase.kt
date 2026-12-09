@@ -6,13 +6,18 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 
 @Database(
-    entities = [ConversationMessageEntity::class, MemoryFactEntity::class],
-    version = 1,
+    entities = [
+        ConversationMessageEntity::class,
+        MemoryFactEntity::class,
+        AutomationLogEntity::class
+    ],
+    version = 2,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun conversationDao(): ConversationDao
     abstract fun memoryFactDao(): MemoryFactDao
+    abstract fun automationLogDao(): AutomationLogDao
 
     companion object {
         @Volatile

@@ -14,8 +14,8 @@ android {
         applicationId = "com.near.assistant"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.6.0-milestone6"
+        versionCode = 8
+        versionName = "0.8.0-milestone8"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

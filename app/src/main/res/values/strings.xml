@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">NEAR</string>
+    <string name="accessibility_service_description">Lets NEAR read what\'s on screen and tap, scroll, or type when you ask it to automate something. Turn this off anytime here or in NEAR\'s Automation screen.</string>
 </resources>
